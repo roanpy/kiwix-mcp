@@ -13,6 +13,16 @@ from mcp.types import ImageContent, TextContent
 import server
 
 
+def test_default_archive_directory_is_app_scoped(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.delenv("KIWIX_ARCHIVE_DIR", raising=False)
+    expected = tmp_path / "kiwix-mcp" / "archives"
+    monkeypatch.setattr(server, "DEFAULT_ARCHIVE_DIR", expected)
+
+    assert server._archive_dir() == expected
+
+
 def test_empty_archive_directory(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:

@@ -16,6 +16,8 @@ uv run --frozen python server.py
 ```
 
 For Hermes, set `lazy: true` and `idle_timeout_seconds: 900` on this server.
+The server does not scan other applications' data directories; set
+`KIWIX_ARCHIVE_DIR` explicitly if your ZIM files are stored elsewhere.
 Keep `supports_parallel_tool_calls` unset: separate clients already use separate
 stdio processes, while one Agent session stays serialized for predictable libzim
 access.
