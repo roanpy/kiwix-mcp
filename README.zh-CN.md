@@ -40,6 +40,9 @@ mkdir -p ~/.local/share/kiwix-mcp/archives
 export KIWIX_ARCHIVE_DIR=/path/to/your/zim/files
 ```
 
+服务器不会自动扫描其他应用的数据目录。若存档位于其他位置，请显式配置
+`KIWIX_ARCHIVE_DIR`。
+
 单文件 `.zim` 和分卷 `.zimaa` 存档都会被识别。如果存档确实存在却没被识别，调用
 `list_archives`——它会报告实际读取的目录以及每个存档的错误信息。
 
@@ -147,9 +150,6 @@ MCP 资源（2.x）：
   （`MAX_RESOURCE_CHARS`）；发生截断时，结果的 `meta` 和 `contents[0].meta` 会带上
   `truncated` 和 `next_offset_hint`（长条目请改用 `read_article` 配合 `next_offset`）。
 - 无法使用图片的客户端仍然可以通过 `read_resource` 加载正文。
-
-0.1.0 之前的版本默认使用 `~/.local/share/kiwix-mcp/archives`。当该路径存在且未设置
-`KIWIX_ARCHIVE_DIR` 时仍会沿用，以便既有安装继续工作；推荐显式设置该环境变量。
 
 当 `read_article` 返回 `next_offset` 时，用相同的 `archive_id` 和 `article_path` 加上该
 `offset` 再次调用即可继续读长条目。对于很长的维基条目，先调用 `inspect_article`，再把返回

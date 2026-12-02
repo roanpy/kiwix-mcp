@@ -37,14 +37,13 @@ def test_archive_dir_resolution_order(
     monkeypatch.setenv("KIWIX_ARCHIVE_DIR", str(tmp_path))
     assert server._archive_dir() == tmp_path
 
-    # Blank override counts as unset; legacy path wins only when it exists.
+    # Blank override counts as unset; other application directories are not probed.
     monkeypatch.setenv("KIWIX_ARCHIVE_DIR", "   ")
-    legacy = tmp_path / "legacy"
-    monkeypatch.setattr(server, "LEGACY_ARCHIVE_DIR", legacy)
+    other_app_dir = tmp_path / "other-app" / "archives"
     monkeypatch.setattr(server, "DEFAULT_ARCHIVE_DIR", tmp_path / "default")
     assert server._archive_dir() == tmp_path / "default"
-    legacy.mkdir()
-    assert server._archive_dir() == legacy
+    other_app_dir.mkdir(parents=True)
+    assert server._archive_dir() == tmp_path / "default"
 
 
 def test_list_archives_exposes_zim_flavour(

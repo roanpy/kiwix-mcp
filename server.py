@@ -53,9 +53,6 @@ from mcp.types import (
 )
 
 DEFAULT_ARCHIVE_DIR = Path.home() / ".local" / "share" / "kiwix-mcp" / "archives"
-# Earlier releases defaulted to this path; still honoured when it exists so
-# pre-0.1.x installations keep working without setting KIWIX_ARCHIVE_DIR.
-LEGACY_ARCHIVE_DIR = Path.home() / ".local" / "share" / "kiwix-mcp" / "archives"
 _IMAGE_DIR_OVERRIDE = os.environ.get("KIWIX_MCP_IMAGE_DIR", "").strip()
 # A stable location, because extract_image hands clients a file_path they read
 # after the call returns: TMPDIR varies per client environment and /tmp is
@@ -211,8 +208,7 @@ def _archive_dir() -> Path:
     override = os.environ.get("KIWIX_ARCHIVE_DIR", "").strip()
     if override:
         return Path(override).expanduser()
-    # ponytail: legacy fallback is scaffolding; drop it once old installs are gone
-    return LEGACY_ARCHIVE_DIR if LEGACY_ARCHIVE_DIR.is_dir() else DEFAULT_ARCHIVE_DIR
+    return DEFAULT_ARCHIVE_DIR
 
 
 def _configure_logging() -> None:

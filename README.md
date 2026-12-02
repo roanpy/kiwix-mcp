@@ -45,6 +45,9 @@ Or point the server at wherever your archives live:
 export KIWIX_ARCHIVE_DIR=/path/to/your/zim/files
 ```
 
+The server does not scan other applications' data directories automatically.
+If your archives are stored elsewhere, configure `KIWIX_ARCHIVE_DIR` explicitly.
+
 Single-file `.zim` and split `.zimaa` archives are both detected. If archives
 are present but not showing up, call `list_archives` — it reports the directory
 it read along with any per-archive error.
@@ -190,11 +193,6 @@ MCP resources (2.x):
   occurs (for long articles, use `read_article` with `next_offset`).
 - Resource clients can still load article text through `read_resource` when images are
   unavailable.
-
-Archives older than 0.1.0 previously defaulted to `~/.local/share/kiwix-mcp/archives`.
-That path is still used when it exists and `KIWIX_ARCHIVE_DIR` is unset, so
-existing installations keep working; setting the variable explicitly is
-preferred.
 
 When `read_article` returns `next_offset`, call it again with the same
 `archive_id` and `article_path` plus that `offset` to continue a long article.
