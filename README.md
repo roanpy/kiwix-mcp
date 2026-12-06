@@ -350,10 +350,11 @@ parsing. `max_chars` limits returned text but cannot bypass this source-loading
 limit; choose a smaller article or another archive when that error occurs.
 
 Chinese character-variant expansion is enabled by default with
-`KIWIX_MCP_ZH_VARIANTS=auto`. A query containing Han characters may add one
-simplified or traditional character-level variant; ambiguous reverse mappings
-stay excluded. Set `KIWIX_MCP_ZH_VARIANTS=off` to disable expansion. English
-queries and `off` mode do not import `zh_variants.py` or its mapping.
+`KIWIX_MCP_ZH_VARIANTS=auto`. A query containing Han characters may add up to
+three simplified, traditional, or regional-vocabulary variants (for example
+坦桑尼亚 to 坦尚尼亞); ambiguous reverse mappings stay excluded. Set
+`KIWIX_MCP_ZH_VARIANTS=off` to disable expansion. English queries and `off`
+mode do not import `zh_variants.py` or its mapping.
 
 ## License
 

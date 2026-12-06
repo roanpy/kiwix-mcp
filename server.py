@@ -1022,6 +1022,9 @@ def list_archives() -> dict[str, Any]:
         "directories": [str(root) for root in roots],
         "archives": archives,
     }
+    missing = [str(root) for root in roots if not root.is_dir()]
+    if missing:
+        result["missing_directories"] = missing
     if config_error:
         result["config_error"] = config_error
     return result
@@ -2042,7 +2045,7 @@ _TOOL_DEFINITIONS = [
     Tool(
         name="list_archives",
         title="List ZIM archives",
-        description="List the ZIM archives available here. This is the discovery entry point: call it first to get the exact archive_id values every other tool needs, plus language, flavour and main_entry_path. `directories` shows every configured archive root; `config_error` explains an invalid machine config file.",
+        description="List the ZIM archives available here. This is the discovery entry point: call it first to get the exact archive_id values every other tool needs, plus language, flavour and main_entry_path. `directories` shows every configured archive root, `missing_directories` lists paths that do not exist, and `config_error` explains an invalid machine config file.",
         inputSchema={
             "type": "object",
             "properties": {},
@@ -2054,6 +2057,10 @@ _TOOL_DEFINITIONS = [
                 "status": {"type": "string"},
                 "directory": {"type": "string"},
                 "directories": {
+                    "type": "array",
+                    "items": {"type": "string"},
+                },
+                "missing_directories": {
                     "type": "array",
                     "items": {"type": "string"},
                 },

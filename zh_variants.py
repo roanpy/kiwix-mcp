@@ -2976,14 +2976,74 @@ def traditional(query: str) -> str:
     return "".join(reverse.get(char, char) for char in query)
 
 
+# Regional vocabulary that character conversion cannot express. Kept small and
+# high-confidence: mainland usage first, Taiwan/Hong Kong usage second. Pair
+# order only affects which variant is tried first, not correctness.
+_PHRASE_PAIRS = (
+    ("坦桑尼亚", "坦尚尼亞"),
+    ("悉尼", "雪梨"),
+    ("意大利", "義大利"),
+    ("新西兰", "紐西蘭"),
+    ("沙特阿拉伯", "沙烏地阿拉伯"),
+    ("也门", "葉門"),
+    ("老挝", "寮國"),
+    ("澳大利亚", "澳洲"),
+    ("奥巴马", "歐巴馬"),
+    ("特朗普", "川普"),
+    ("普京", "普丁"),
+    ("马克龙", "馬克宏"),
+    ("内塔尼亚胡", "納坦雅胡"),
+    ("泽连斯基", "澤倫斯基"),
+    ("软件", "軟體"),
+    ("鼠标", "滑鼠"),
+    ("打印机", "印表機"),
+    ("硬盘", "硬碟"),
+    ("内存", "記憶體"),
+    ("网络", "網路"),
+    ("服务器", "伺服器"),
+    ("出租车", "計程車"),
+    ("土豆", "馬鈴薯"),
+    ("菠萝", "鳳梨"),
+    ("猕猴桃", "奇異果"),
+)
+
+
+def _phrase_replacements(query: str) -> list[str]:
+    replacements: list[str] = []
+    for mainland, taiwan in _PHRASE_PAIRS:
+        candidates: list[str] = []
+        if mainland in query:
+            # Mainland wording: convert the rest of the query to traditional.
+            candidates.append(traditional(query.replace(mainland, taiwan)))
+        if taiwan in query:
+            candidates.append(simplify(query.replace(taiwan, mainland)))
+        taiwan_simplified = simplify(taiwan)
+        if taiwan_simplified != taiwan and taiwan_simplified in query:
+            candidates.append(traditional(query.replace(taiwan_simplified, taiwan)))
+        mainland_traditional = traditional(mainland)
+        if mainland_traditional != mainland and mainland_traditional in query:
+            candidates.append(simplify(query.replace(mainland_traditional, mainland)))
+        for candidate in candidates:
+            if candidate != query and candidate not in replacements:
+                replacements.append(candidate)
+    return replacements
+
+
 def query_variants(query: str) -> list[str]:
-    """Query plus a simplified or traditional Chinese variant."""
+    """Query plus bounded character and regional-vocabulary variants."""
     variants = [query]
     simplified = simplify(query)
     if simplified != query:
         variants.append(simplified)
-        return variants
-    converted = traditional(query)
-    if converted != query:
-        variants.append(converted)
+        converted = simplified
+    else:
+        converted = traditional(query)
+        if converted != query:
+            variants.append(converted)
+    for base in (query, converted):
+        for replacement in _phrase_replacements(base):
+            if replacement not in variants:
+                variants.append(replacement)
+            if len(variants) >= 4:
+                return variants
     return variants

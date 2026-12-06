@@ -105,6 +105,24 @@ def test_machine_config_sets_archive_dirs(
     assert {item["archive_id"] for item in result["archives"]} == {"a.zim", "b.zim"}
 
 
+def test_list_archives_reports_missing_configured_dirs(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    existing = tmp_path / "exists"
+    existing.mkdir()
+    missing = tmp_path / "missing"
+    config = tmp_path / "config.json"
+    config.write_text(
+        json.dumps({"archive_dirs": [str(existing), str(missing)]}), encoding="utf-8"
+    )
+    monkeypatch.setenv("KIWIX_MCP_CONFIG", str(config))
+    monkeypatch.delenv("KIWIX_ARCHIVE_DIR", raising=False)
+
+    result = server.list_archives()
+
+    assert result["missing_directories"] == [str(missing)]
+
+
 def test_invalid_machine_config_is_reported(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
@@ -3144,6 +3162,20 @@ def test_query_variants_only_differ_for_traditional() -> None:
         "1518年法國舞蹈瘟疫",
     ]
     assert server._query_variants("Alan Turing") == ["Alan Turing"]
+
+
+def test_query_variants_expand_regional_vocabulary() -> None:
+    variants = server._query_variants("坦桑尼亚笑声流行病")
+    assert "坦尚尼亞笑聲流行病" in variants
+    assert len(variants) <= 4
+    # A Taiwan-style query also reaches the mainland wording.
+    assert "坦桑尼亚" in server._query_variants("坦尚尼亞")
+
+
+def test_query_variants_stay_bounded_for_many_pairs() -> None:
+    variants = server._query_variants("澳大利亚悉尼意大利新西兰")
+    assert variants[0] == "澳大利亚悉尼意大利新西兰"
+    assert len(variants) <= 4
 
 
 def test_chinese_variants_are_lazy_and_can_be_disabled() -> None:
