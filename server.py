@@ -324,7 +324,10 @@ def _archive_paths() -> dict[str, Path]:
             while name in archives:
                 name = f"{base_stem} ({index}){suffix}"
                 index += 1
-            archives[name] = path
+            # libzim expects the remaining .zimab/.zimac parts next to the
+            # first part, so split archives must be opened through their real
+            # path when the first part itself is a symlink.
+            archives[name] = real_path if path.suffix == ".zimaa" else path
     return archives
 
 

@@ -539,6 +539,24 @@ def test_archive_paths_lists_split_first_part_and_ignores_continuations(
     ]
 
 
+def test_split_archive_symlink_resolves_sibling_parts(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    source = tmp_path / "source"
+    links = tmp_path / "links"
+    source.mkdir()
+    links.mkdir()
+    (source / "big.zimaa").write_bytes(b"a" * 3)
+    (source / "big.zimab").write_bytes(b"b" * 4)
+    (links / "big.zimaa").symlink_to(source / "big.zimaa")
+    monkeypatch.setenv("KIWIX_ARCHIVE_DIR", str(links))
+
+    paths = server._archive_paths()
+
+    assert paths["big.zimaa"] == (source / "big.zimaa").resolve()
+    assert server._archive_size(paths["big.zimaa"]) == 7
+
+
 @pytest.mark.parametrize("failure_at", ["open", "size"])
 def test_list_archives_surfaces_mixed_archive_errors(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, failure_at: str
