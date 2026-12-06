@@ -14,6 +14,13 @@ import server
 import zh_variants
 
 
+@pytest.fixture(autouse=True)
+def _isolate_machine_config(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    # Tests must never read the developer's real ~/.config/kiwix-mcp/config.json.
+    monkeypatch.setenv("KIWIX_MCP_CONFIG", str(tmp_path / "no-config.json"))
+    monkeypatch.delenv("KIWIX_ARCHIVE_DIRS", raising=False)
+
+
 def _search_archive(**attributes):
     return SimpleNamespace(
         get_entry_by_path=lambda path: SimpleNamespace(path=path, is_redirect=False),
@@ -44,6 +51,75 @@ def test_archive_dir_resolution_order(
     assert server._archive_dir() == tmp_path / "default"
     other_app_dir.mkdir(parents=True)
     assert server._archive_dir() == tmp_path / "default"
+
+
+def test_archive_dirs_merge_multiple_roots_and_dedupe_symlinks(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    first = tmp_path / "first"
+    second = tmp_path / "second"
+    first.mkdir()
+    second.mkdir()
+    (first / "wiki.zim").write_bytes(b"wiki")
+    (second / "other.zim").write_bytes(b"other")
+    (second / "wiki-link.zim").symlink_to(first / "wiki.zim")
+    monkeypatch.setenv("KIWIX_ARCHIVE_DIRS", f"{first}{os.pathsep}{second}")
+    monkeypatch.delenv("KIWIX_ARCHIVE_DIR", raising=False)
+
+    assert server._archive_dirs() == [first, second]
+    assert set(server._archive_paths()) == {"wiki.zim", "other.zim"}
+    assert server._select_paths("other.zim") == [("other.zim", second / "other.zim")]
+
+
+def test_machine_config_sets_archive_dirs(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    first = tmp_path / "one"
+    second = tmp_path / "two"
+    first.mkdir()
+    second.mkdir()
+    (first / "a.zim").write_bytes(b"a")
+    (second / "b.zim").write_bytes(b"b")
+    config = tmp_path / "config.json"
+    config.write_text(
+        json.dumps({"archive_dirs": [str(first), str(second)]}), encoding="utf-8"
+    )
+    monkeypatch.setenv("KIWIX_MCP_CONFIG", str(config))
+    monkeypatch.delenv("KIWIX_ARCHIVE_DIR", raising=False)
+    monkeypatch.setattr(
+        server,
+        "_archive",
+        lambda path: SimpleNamespace(
+            article_count=1,
+            media_count=0,
+            has_fulltext_index=True,
+            has_title_index=True,
+        ),
+    )
+
+    result = server.list_archives()
+
+    assert server._archive_dirs() == [first, second]
+    assert result["directories"] == [str(first), str(second)]
+    assert result["directory"] == str(first)
+    assert {item["archive_id"] for item in result["archives"]} == {"a.zim", "b.zim"}
+
+
+def test_invalid_machine_config_is_reported(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    empty_default = tmp_path / "default"
+    empty_default.mkdir()
+    config = tmp_path / "config.json"
+    config.write_text("{not json", encoding="utf-8")
+    monkeypatch.setenv("KIWIX_MCP_CONFIG", str(config))
+    monkeypatch.delenv("KIWIX_ARCHIVE_DIR", raising=False)
+    monkeypatch.setattr(server, "DEFAULT_ARCHIVE_DIR", empty_default)
+
+    result = server.list_archives()
+
+    assert result["status"] == "empty"
+    assert "config.json" in result["config_error"]
 
 
 def test_list_archives_exposes_zim_flavour(

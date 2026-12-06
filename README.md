@@ -45,12 +45,29 @@ Or point the server at wherever your archives live:
 export KIWIX_ARCHIVE_DIR=/path/to/your/zim/files
 ```
 
-The server does not scan other applications' data directories automatically.
-If your archives are stored elsewhere, configure `KIWIX_ARCHIVE_DIR` explicitly.
+Keep several collections in separate directories by joining them with the
+platform path separator (`:` on macOS and Linux):
+
+```bash
+export KIWIX_ARCHIVE_DIRS="/data/wikipedia:/data/stackexchange"
+```
+
+For per-machine settings shared by every MCP client, create
+`~/.config/kiwix-mcp/config.json` (or a path set in `KIWIX_MCP_CONFIG`):
+
+```json
+{ "archive_dirs": ["/data/wikipedia", "/data/stackexchange"] }
+```
+
+On Windows the default path is `%APPDATA%\kiwix-mcp\config.json`.
+
+Precedence is `KIWIX_ARCHIVE_DIRS`, then `KIWIX_ARCHIVE_DIR`, then the config
+file, then the default directory. The server does not scan other applications'
+data directories automatically, so list every ZIM root you want exposed.
 
 Single-file `.zim` and split `.zimaa` archives are both detected. If archives
-are present but not showing up, call `list_archives` — it reports the directory
-it read along with any per-archive error.
+are present but not showing up, call `list_archives` — it reports every
+configured directory, any config file error, and per-archive errors.
 
 ## Configure your MCP client
 

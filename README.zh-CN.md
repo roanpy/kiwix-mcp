@@ -40,11 +40,26 @@ mkdir -p ~/.local/share/kiwix-mcp/archives
 export KIWIX_ARCHIVE_DIR=/path/to/your/zim/files
 ```
 
-服务器不会自动扫描其他应用的数据目录。若存档位于其他位置，请显式配置
-`KIWIX_ARCHIVE_DIR`。
+如果存档分散在多个目录，用平台路径分隔符（macOS 和 Linux 上是 `:`）连接：
+
+```bash
+export KIWIX_ARCHIVE_DIRS="/data/wikipedia:/data/stackexchange"
+```
+
+若希望同一台电脑上的所有 MCP 客户端共用配置，可创建
+`~/.config/kiwix-mcp/config.json`（或通过 `KIWIX_MCP_CONFIG` 指定路径）：
+
+```json
+{ "archive_dirs": ["/data/wikipedia", "/data/stackexchange"] }
+```
+
+Windows 上默认路径是 `%APPDATA%\kiwix-mcp\config.json`。
+
+优先级依次为 `KIWIX_ARCHIVE_DIRS`、`KIWIX_ARCHIVE_DIR`、配置文件、默认目录。
+服务器不会自动扫描其他应用的数据目录，需要用哪个目录就在配置里列出。
 
 单文件 `.zim` 和分卷 `.zimaa` 存档都会被识别。如果存档确实存在却没被识别，调用
-`list_archives`——它会报告实际读取的目录以及每个存档的错误信息。
+`list_archives`——它会报告所有已配置目录、配置文件错误以及每个存档的错误信息。
 
 ## 配置 MCP 客户端
 

@@ -53,6 +53,21 @@ from mcp.types import (
 )
 
 DEFAULT_ARCHIVE_DIR = Path.home() / ".local" / "share" / "kiwix-mcp" / "archives"
+
+
+def _default_config_file() -> Path:
+    """Per-user config location, honoring XDG on Unix and APPDATA on Windows."""
+    xdg_config_home = os.environ.get("XDG_CONFIG_HOME", "").strip()
+    if xdg_config_home:
+        return Path(xdg_config_home).expanduser() / "kiwix-mcp" / "config.json"
+    if os.name == "nt":
+        appdata = os.environ.get("APPDATA", "").strip()
+        if appdata:
+            return Path(appdata) / "kiwix-mcp" / "config.json"
+    return Path.home() / ".config" / "kiwix-mcp" / "config.json"
+
+
+DEFAULT_CONFIG_FILE = _default_config_file()
 _IMAGE_DIR_OVERRIDE = os.environ.get("KIWIX_MCP_IMAGE_DIR", "").strip()
 # A stable location, because extract_image hands clients a file_path they read
 # after the call returns: TMPDIR varies per client environment and /tmp is
@@ -204,11 +219,54 @@ WRITES_CACHE = ToolAnnotations(
 )
 
 
+def _config_file() -> Path:
+    override = os.environ.get("KIWIX_MCP_CONFIG", "").strip()
+    return Path(override).expanduser() if override else DEFAULT_CONFIG_FILE
+
+
+def _config_archive_dirs() -> tuple[list[Path], str | None]:
+    """Read machine-local archive roots from the JSON config file."""
+    path = _config_file()
+    if not path.is_file():
+        return [], None
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        return [], f"Could not read {path}: {exc}"
+    raw_dirs = data.get("archive_dirs") if isinstance(data, dict) else None
+    if not isinstance(raw_dirs, list) or not all(
+        isinstance(item, str) for item in raw_dirs
+    ):
+        return [], f'{path} must contain {{"archive_dirs": ["/path/to/zim", ...]}}'
+    return [Path(item.strip()).expanduser() for item in raw_dirs if item.strip()], None
+
+
+def _archive_roots() -> tuple[list[Path], str | None]:
+    """Resolve archive roots per machine: environment, config file, default."""
+    multi = os.environ.get("KIWIX_ARCHIVE_DIRS", "").strip()
+    if multi:
+        roots = [
+            Path(part.strip()).expanduser()
+            for part in multi.split(os.pathsep)
+            if part.strip()
+        ]
+        return roots, None
+    single = os.environ.get("KIWIX_ARCHIVE_DIR", "").strip()
+    if single:
+        return [Path(single).expanduser()], None
+    roots, error = _config_archive_dirs()
+    if roots:
+        return roots, error
+    return [DEFAULT_ARCHIVE_DIR], error
+
+
+def _archive_dirs() -> list[Path]:
+    return _archive_roots()[0]
+
+
 def _archive_dir() -> Path:
-    override = os.environ.get("KIWIX_ARCHIVE_DIR", "").strip()
-    if override:
-        return Path(override).expanduser()
-    return DEFAULT_ARCHIVE_DIR
+    """Primary archive root, kept for callers that expect one directory."""
+    return _archive_dirs()[0]
 
 
 def _configure_logging() -> None:
@@ -235,10 +293,39 @@ def _configure_logging() -> None:
     )
 
 
+def _archive_logical_name(archive_name: str) -> str:
+    # .zimaa is the first part of a split archive; the archive_id is base.zim.
+    if archive_name.endswith(".zimaa"):
+        return f"{archive_name[: -len('.zimaa')]}.zim"
+    return archive_name
+
+
 def _archive_paths() -> dict[str, Path]:
-    root = _archive_dir()
-    paths = (*root.glob("*.zim"), *root.glob("*.zimaa"))
-    return {path.name: path for path in sorted(paths) if path.is_file()}
+    archives: dict[str, Path] = {}
+    seen: set[Path] = set()
+    for root in _archive_dirs():
+        if not root.is_dir():
+            continue
+        candidates = sorted((*root.glob("*.zim"), *root.glob("*.zimaa")))
+        for path in candidates:
+            try:
+                if not path.is_file():
+                    continue
+                # A symlink and its target are the same archive; list it once.
+                real_path = path.resolve()
+            except OSError:
+                continue
+            if real_path in seen:
+                continue
+            seen.add(real_path)
+            base_stem, suffix = path.stem, path.suffix
+            name = path.name
+            index = 2
+            while name in archives:
+                name = f"{base_stem} ({index}){suffix}"
+                index += 1
+            archives[name] = path
+    return archives
 
 
 def _archive_size(path: Path) -> int:
@@ -267,15 +354,17 @@ def _select_paths(archive_id: str) -> list[tuple[str, Path]]:
     if not requested:
         return list(archives.items())
     for name, path in archives.items():
-        logical_name = f"{path.stem}.zim" if path.suffix == ".zimaa" else name
-        if requested in {name, path.stem, logical_name}:
+        logical_name = _archive_logical_name(name)
+        if requested in {name, Path(name).stem, logical_name}:
             return [(name, path)]
     # An agent that guesses an archive_id needs the real ones to recover, so the
     # error carries them instead of dead-ending.
     if not archives:
+        roots = ", ".join(str(root) for root in _archive_dirs())
         raise ValueError(
-            f"Unknown archive: {archive_id!r}. No archives found in "
-            f"{_archive_dir()} - add .zim files there or set KIWIX_ARCHIVE_DIR."
+            f"Unknown archive: {archive_id!r}. No archives found in {roots} - "
+            "add .zim files there, set KIWIX_ARCHIVE_DIRS, or configure "
+            f"{_config_file()}."
         )
     names = sorted(archives)
     shown = ", ".join(names[:20])
@@ -895,6 +984,7 @@ def _article_summary(
 
 def list_archives() -> dict[str, Any]:
     """List ZIM archives in KIWIX_ARCHIVE_DIR for archive_id selection."""
+    roots, config_error = _archive_roots()
     archives: list[dict[str, Any]] = []
     for name, path in _archive_paths().items():
         item: dict[str, Any] = {"archive_id": name}
@@ -926,11 +1016,15 @@ def list_archives() -> dict[str, Any]:
         except (OSError, RuntimeError, ValueError) as exc:
             item["error"] = str(exc)
         archives.append(item)
-    return {
+    result: dict[str, Any] = {
         "status": "ok" if archives else "empty",
-        "directory": str(_archive_dir()),
+        "directory": str(roots[0]) if roots else "",
+        "directories": [str(root) for root in roots],
         "archives": archives,
     }
+    if config_error:
+        result["config_error"] = config_error
+    return result
 
 
 def _native_title_error(archive: Archive, name: str, exc: Exception) -> ValueError:
@@ -1948,7 +2042,7 @@ _TOOL_DEFINITIONS = [
     Tool(
         name="list_archives",
         title="List ZIM archives",
-        description="List the ZIM archives available here. This is the discovery entry point: call it first to get the exact archive_id values every other tool needs, plus language, flavour and main_entry_path.",
+        description="List the ZIM archives available here. This is the discovery entry point: call it first to get the exact archive_id values every other tool needs, plus language, flavour and main_entry_path. `directories` shows every configured archive root; `config_error` explains an invalid machine config file.",
         inputSchema={
             "type": "object",
             "properties": {},
@@ -1959,6 +2053,11 @@ _TOOL_DEFINITIONS = [
             "properties": {
                 "status": {"type": "string"},
                 "directory": {"type": "string"},
+                "directories": {
+                    "type": "array",
+                    "items": {"type": "string"},
+                },
+                "config_error": {"type": "string"},
                 "archives": {
                     "type": "array",
                     "items": {
