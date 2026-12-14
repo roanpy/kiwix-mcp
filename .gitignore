@@ -6,3 +6,10 @@ build/
 dist/
 *.egg-info/
 .DS_Store
+
+# Local runtime and secrets
+.env
+.env.*
+!.env.example
+*.zim
+*.zim??
